@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Nexus HUD | Área Logada</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        /* ================= Variáveis (Light & Dark) ================= */
+        :root {
+            --sicredi-green: #00D37B; 
+            --sicredi-dark: #007A43;  
+            --sicredi-neon: #00FF88;  
+            --mana-blue: #00E5FF;
+            --damage-red: #FF3366;
+            --epic-purple: #B026FF;
+            --gold-warning: #FFD700;
+            
+            --bg-main: #F8FAFC; 
+            --bg-cards: rgba(255, 255, 255, 0.7); 
+            --text-dark: #0F172A;
+            --text-muted: #475569;
+            --glass-border: rgba(0, 211, 123, 0.3);
+            --input-bg: rgba(0, 0, 0, 0.02);
+            --input-border: rgba(0, 0, 0, 0.08);
+            --particle-color: rgba(0, 211, 123, 0.5);
+        }
+
+        [data-theme="dark"] {
+            --bg-main: #050508; 
+            --bg-cards: rgba(18, 18, 26, 0.6); 
+            --text-dark: #FFFFFF;
+            --text-muted: #8B949E;
+            --glass-border: rgba(255, 255, 255, 0.05);
+            --input-bg: rgba(255, 255, 255, 0.03);
+            --input-border: rgba(255, 255, 255, 0.1);
+            --particle-color: rgba(0, 211, 123, 0.3);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background-color: var(--bg-main); color: var(--text-dark);
+            font-family: 'Inter', sans-serif; overflow-x: hidden;
+            display: flex; height: 100vh; transition: background-color 0.6s ease, color 0.6s ease;
+        }
+
+        .tech-font { font-family: 'Orbitron', sans-serif; }
+
+        /* Fundo e Efeitos Globais */
+        #particles-canvas { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; }
+        .ambient-glow {
+            position: fixed; top: -20%; left: -10%; width: 50vw; height: 50vw;
+            background: radial-gradient(circle, rgba(0,211,123,0.1) 0%, transparent 60%);
+            filter: blur(80px); z-index: 0; animation: pulseGlow 8s infinite alternate; transition: background 0.6s ease;
+        }
+        [data-theme="dark"] .ambient-glow { background: radial-gradient(circle, rgba(0,211,123,0.05) 0%, transparent 60%); }
+        @keyframes pulseGlow { 0% { opacity: 0.5; transform: scale(1); } 100% { opacity: 1; transform: scale(1.1); } }
+
+        /* Classes de Reveal (Animações de entrada dinâmicas) */
+        .reveal-up { opacity: 0; transform: translateY(30px); transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+        .reveal-left { opacity: 0; transform: translateX(-30px); transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+        .reveal-right { opacity: 0; transform: translateX(30px); transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+
+        .top-bar .reveal-left, .top-bar .reveal-right,
+        .view-section.active .reveal-up, .view-section.active .reveal-left { opacity: 1; transform: translate(0, 0); }
+        .view-section { display: none; flex-direction: column; gap: 2rem; }
+        .view-section.active { display: flex; animation: revealView 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes revealView { from { opacity: 0; } to { opacity: 1; } }
+
+        /* ================= Sidebar (Menu) ================= */
+        .sidebar {
+            width: 90px; background: var(--bg-cards); border-right: 1px solid var(--glass-border);
+            display: flex; flex-direction: column; align-items: center; padding: 2rem 0; gap: 2.5rem;
+            backdrop-filter: blur(20px); z-index: 100; transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            position: relative;
+        }
+        .sidebar:hover { width: 260px; align-items: flex-start; padding-left: 1.5rem; }
+        
+        .sidebar-logo { display: flex; align-items: center; text-decoration: none; width: 100%; justify-content: center; }
+        .sidebar:hover .sidebar-logo { justify-content: flex-start; }
+        .sidebar-logo i { font-size: 2rem; color: var(--sicredi-green); filter: drop-shadow(0 0 10px rgba(0,211,123,0.5)); transition: 0.3s; }
+        .sidebar-logo span { display: none; font-size: 1.3rem; font-weight: 900; margin-left: 10px; color: var(--text-dark); }
+        .sidebar:hover .sidebar-logo span { display: inline; animation: fadeIn 0.3s forwards;}
+
+        .nav-items-container { width: 100%; display: flex; flex-direction: column; gap: 0.5rem; padding: 0 10px; }
+        .nav-item {
+            color: var(--text-muted); font-size: 1.3rem; display: flex; align-items: center; gap: 1rem;
+            text-decoration: none; transition: 0.3s; width: 100%; padding: 0.8rem; border-radius: 12px;
+            cursor: pointer; justify-content: center; border: 1px solid transparent; position: relative;
+        }
+        .sidebar:hover .nav-item { justify-content: flex-start; }
+        .nav-item span { display: none; font-size: 1rem; font-weight: 600; white-space: nowrap; }
+        .sidebar:hover .nav-item span { display: inline; animation: fadeIn 0.3s forwards;}
+        .nav-item:hover, .nav-item.active { color: var(--sicredi-green); background: rgba(0,211,123,0.05); border-color: var(--glass-border); }
+        
+        /* Badge de notificação no menu */
+        .nav-badge { position: absolute; top: 10px; right: 10px; background: var(--damage-red); color: #fff; font-size: 0.6rem; font-weight: bold; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: 50%; display: none;}
+        .sidebar:hover .nav-badge { display: flex; }
+        .sidebar:not(:hover) .nav-badge { top: 5px; right: 25px; display: flex; width: 12px; height: 12px; font-size: 0;}
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* ================= Área Principal (HUD) ================= */
+        .main-hud { flex: 1; padding: 2.5rem 3rem; overflow-y: auto; display: flex; flex-direction: column; gap: 2rem; position: relative; z-index: 10; }
+
+        /* Top Bar & Player Info */
+        .top-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 1rem; }
+        .player-info { display: flex; align-items: center; gap: 1.5rem; }
+        
+        .avatar-container { position: relative; width: 75px; height: 75px; cursor: pointer; transition: 0.3s; }
+        .avatar-container:hover { transform: scale(1.05); }
+        .avatar { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid var(--sicredi-green); box-shadow: 0 0 15px rgba(0,211,123,0.3); }
+        .level-badge { position: absolute; bottom: -5px; right: -5px; background: var(--sicredi-green); color: #000; font-size: 0.75rem; font-weight: 900; padding: 4px 8px; border-radius: 8px; border: 1px solid #000; }
+        
+        .player-details h1 { font-size: 1.8rem; letter-spacing: -0.5px; margin-bottom: 5px; color: var(--text-dark); }
+        .xp-bar-container { display: flex; align-items: center; gap: 15px; }
+        .xp-bar { width: 220px; height: 8px; background: rgba(0,0,0,0.3); border-radius: 10px; overflow: hidden; border: 1px solid var(--glass-border); }
+        .xp-fill { width: 45%; height: 100%; background: linear-gradient(90deg, var(--sicredi-dark), var(--sicredi-neon)); box-shadow: 0 0 10px var(--sicredi-neon); transition: width 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .xp-text { font-size: 0.9rem; color: var(--sicredi-neon); font-weight: 800; text-shadow: 0 0 5px rgba(0,255,136,0.3); transition: 0.3s;}
+
+        .top-controls { display: flex; gap: 15px; }
+        .control-btn { 
+            width: 45px; height: 45px; border-radius: 12px; background: var(--bg-cards); border: 1px solid var(--glass-border);
+            color: var(--text-dark); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; cursor: pointer; transition: 0.3s; backdrop-filter: blur(10px);
+        }
+        .control-btn:hover { border-color: var(--sicredi-green); color: var(--sicredi-green); transform: translateY(-3px); }
+
+        /* ================= Bento Grid & Cards Comuns ================= */
+        .bento-grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: minmax(180px, auto); gap: 1.5rem; }
+        .bento-card {
+            background: var(--bg-cards); border: 1px solid var(--glass-border); border-radius: 24px;
+            padding: 2rem; backdrop-filter: blur(20px); position: relative; overflow: hidden;
+            display: flex; flex-direction: column; transition: transform 0.3s, border-color 0.3s;
+        }
+        .bento-card:hover { border-color: rgba(0,211,123,0.4); box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+        .card-title { font-size: 0.95rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+        
+        .span-8 { grid-column: span 8; } .span-4 { grid-column: span 4; } .span-12 { grid-column: span 12; }
+
+        /* Componentes Internos do HUD */
+        .resource-group { display: flex; align-items: center; gap: 2.5rem; margin-top: 1rem; }
+        .resource { flex: 1; }
+        .resource-label { display: flex; justify-content: space-between; margin-bottom: 0.5rem; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+        .hp-text { color: var(--sicredi-neon); font-size: 2.5rem; margin-bottom: 0.5rem; text-shadow: 0 0 15px rgba(0,255,136,0.3); transition: 0.5s; }
+        .mana-text { color: var(--mana-blue); font-size: 2.5rem; margin-bottom: 0.5rem; text-shadow: 0 0 15px rgba(0,229,255,0.3); }
+        .resource-bar { width: 100%; height: 12px; background: rgba(0,0,0,0.4); border-radius: 10px; border: 1px solid var(--glass-border); overflow: hidden; }
+        .hp-fill { width: 85%; height: 100%; background: var(--sicredi-green); box-shadow: 0 0 15px var(--sicredi-green); }
+        .mana-fill { width: 40%; height: 100%; background: var(--mana-blue); box-shadow: 0 0 15px var(--mana-blue); }
+
+        .action-buttons { display: flex; gap: 1rem; margin-top: 2rem; }
+        .btn-action {
+            flex: 1; background: var(--input-bg); border: 1px solid var(--glass-border); padding: 1.2rem 1rem;
+            border-radius: 16px; color: var(--text-dark); font-weight: 600; cursor: pointer; transition: 0.3s;
+            display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 0.9rem;
+        }
+        .btn-action i { font-size: 1.8rem; color: var(--sicredi-green); transition: 0.3s; }
+        .btn-action:hover { background: rgba(0,211,123,0.05); border-color: var(--sicredi-green); transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,211,123,0.1); }
+        .btn-action:hover i { transform: scale(1.2); }
+
+        /* Caixa de Loot HUD */
+        .loot-container { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+        .loot-box {
+            width: 110px; height: 110px; background: url('https://cdn-icons-png.flaticon.com/512/5482/5482482.png') center/contain no-repeat;
+            filter: drop-shadow(0 0 20px var(--epic-purple)); animation: floatBox 3s infinite ease-in-out; cursor: pointer; transition: 0.3s; position: relative; z-index: 2; margin-bottom: 1rem;
+        }
+        .loot-box:hover { transform: scale(1.15); filter: drop-shadow(0 0 35px var(--epic-purple)) brightness(1.2); }
+        @keyframes floatBox { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+        .loot-opened { display: none; flex-direction: column; align-items: center; animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+        /* Extrato (Battle Log) */
+        .battle-log { display: flex; flex-direction: column; gap: 1.2rem; }
+        .log-item { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.2rem; border-bottom: 1px solid var(--glass-border); transition: 0.3s; padding: 0.5rem; border-radius: 12px;}
+        .log-item:hover { background: rgba(255,255,255,0.03); transform: translateX(5px); }
+        .log-item:last-child { border-bottom: none; padding-bottom: 0; }
+        .log-info { display: flex; align-items: center; gap: 15px; }
+        .log-icon { width: 50px; height: 50px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
+        .icon-damage { background: rgba(255,51,102,0.1); color: var(--damage-red); border: 1px solid rgba(255,51,102,0.3); }
+        .icon-heal { background: rgba(0,211,123,0.1); color: var(--sicredi-green); border: 1px solid rgba(0,211,123,0.3); }
+        .log-details h4 { font-size: 1.1rem; font-weight: 700; margin-bottom: 4px; color: var(--text-dark); }
+        .log-details span { font-size: 0.75rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; background: var(--input-bg); padding: 3px 8px; border-radius: 6px; border: 1px solid var(--glass-border);}
+        .log-value { font-weight: 900; font-size: 1.2rem; text-align: right; }
+
+        /* ================= MISSÕES & QUESTS (Aba Nova) ================= */
+        .quest-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 1.5rem; }
+        .quest-card { background: var(--input-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 1.5rem; display: flex; justify-content: space-between; align-items: center; transition: 0.3s; position: relative; overflow: hidden; }
+        .quest-card:hover { border-color: var(--sicredi-green); background: rgba(0,211,123,0.03); }
+        .quest-info { flex: 1; padding-right: 1.5rem; }
+        .quest-info h3 { font-size: 1.1rem; margin-bottom: 5px; color: var(--text-dark); }
+        .quest-info p { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 12px; }
+        .quest-progress { width: 100%; height: 6px; background: rgba(0,0,0,0.2); border-radius: 5px; overflow: hidden; margin-bottom: 5px; }
+        .quest-fill { height: 100%; background: var(--gold-warning); box-shadow: 0 0 10px var(--gold-warning); }
+        .quest-meta { font-size: 0.75rem; color: var(--gold-warning); font-weight: bold; display: flex; justify-content: space-between;}
+        
+        .btn-claim { background: var(--bg-cards); border: 1px solid var(--glass-border); color: var(--text-dark); padding: 0.8rem 1.2rem; border-radius: 12px; font-weight: bold; cursor: pointer; transition: 0.3s; min-width: 120px; text-align: center; font-family: 'Orbitron'; font-size: 0.85rem;}
+        .btn-claim.ready { background: rgba(0,211,123,0.1); border-color: var(--sicredi-green); color: var(--sicredi-green); box-shadow: 0 0 15px rgba(0,211,123,0.2); animation: pulseClaim 2s infinite;}
+        .btn-claim.ready:hover { background: var(--sicredi-green); color: #000; transform: scale(1.05); }
+        .btn-claim:disabled { opacity: 0.5; cursor: not-allowed; animation: none; background: transparent; border-color: var(--glass-border); color: var(--text-muted); }
+        @keyframes pulseClaim { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+
+        /* ================= STORE & LOOT ================= */
+        .store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.5rem; }
+        .item-card {
+            background: var(--bg-cards); border: 1px solid var(--glass-border); border-radius: 20px;
+            padding: 1.5rem; display: flex; flex-direction: column; align-items: center; text-align: center;
+            transition: 0.3s; position: relative; overflow: hidden; backdrop-filter: blur(10px);
+        }
+        .item-card:hover { transform: translateY(-5px); border-color: var(--sicredi-green); box-shadow: 0 10px 25px rgba(0,211,123,0.15); }
+        .item-img { width: 90px; height: 90px; object-fit: contain; margin-bottom: 1rem; transition: 0.3s;}
+        .item-card:hover .item-img { transform: scale(1.15) rotate(3deg); }
+        .item-title { font-size: 1.15rem; font-weight: 800; color: var(--text-dark); margin-bottom: 5px; }
+        .item-desc { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem; line-height: 1.4; height: 40px; }
+        .item-cost { font-size: 1.3rem; color: var(--sicredi-neon); font-weight: 900; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 8px;}
+        
+        .btn-redeem {
+            width: 100%; padding: 1rem; background: transparent; border: 2px solid var(--sicredi-green);
+            color: var(--sicredi-green); border-radius: 12px; font-weight: 800; font-size: 0.9rem;
+            cursor: pointer; transition: 0.3s; text-transform: uppercase; font-family: 'Orbitron';
+        }
+        .btn-redeem:hover { background: var(--sicredi-green); color: #000; box-shadow: 0 0 20px rgba(0,211,123,0.4); }
+        .btn-redeem:disabled { border-color: var(--glass-border); color: var(--text-muted); cursor: not-allowed; background: transparent; box-shadow: none;}
+
+        /* E-Sports btn */
+        .btn-join { width: 100%; padding: 1rem; background: transparent; border: 2px solid var(--epic-purple); color: var(--epic-purple); border-radius: 12px; font-weight: 800; font-size: 1rem; cursor: pointer; transition: 0.3s; text-transform: uppercase; font-family: 'Orbitron'; }
+        .btn-join:hover { background: var(--epic-purple); color: #FFF; box-shadow: 0 0 20px rgba(176,38,255,0.4); }
+
+        /* ================= PERFIL (Editável) ================= */
+        .profile-container { max-width: 800px; margin: 0 auto; width: 100%; }
+        .profile-header-edit { display: flex; flex-direction: column; align-items: center; margin-bottom: 3rem; position: relative;}
+        .avatar-edit-wrapper { position: relative; width: 150px; height: 150px; margin-bottom: 1.5rem; cursor: pointer; }
+        .avatar-edit-wrapper img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 4px solid var(--sicredi-green); transition: 0.3s; }
+        .avatar-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center; opacity: 0; transition: 0.3s; color: #FFF; font-size: 2rem;
+        }
+        .avatar-edit-wrapper:hover .avatar-overlay { opacity: 1; }
+        .avatar-edit-wrapper:hover img { filter: blur(2px); }
+
+        .form-group { margin-bottom: 1.5rem; width: 100%; }
+        .form-group label { display: block; font-size: 0.9rem; color: var(--text-muted); font-weight: 700; margin-bottom: 0.5rem; text-transform: uppercase; letter-spacing: 1px;}
+        .form-group input {
+            width: 100%; padding: 1.2rem; background: var(--input-bg); border: 1px solid var(--input-border);
+            border-radius: 12px; color: var(--text-dark); font-size: 1.1rem; font-family: 'Inter'; transition: 0.3s;
+        }
+        .form-group input:focus { outline: none; border-color: var(--sicredi-green); background: rgba(0,211,123,0.05); }
+
+        /* ================= TOAST NOTIFICATIONS ================= */
+        .toast-container { position: fixed; bottom: 30px; right: 30px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; }
+        .toast-notification {
+            background: var(--bg-main); border: 1px solid var(--sicredi-green); padding: 15px 25px; border-radius: 12px; 
+            color: var(--text-dark); font-size: 0.95rem; box-shadow: 0 5px 25px rgba(0,211,123,0.2);
+            transform: translateX(120%); transition: transform 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55); 
+            display: flex; align-items: center; gap: 15px; font-weight: 600;
+        }
+        .toast-notification.show { transform: translateX(0); }
+        .toast-notification i { font-size: 1.5rem; }
+
+    </style>
+</head>
+<body>
+
+    <div class="ambient-glow"></div>
+    <canvas id="particles-canvas"></canvas>
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- Menu Lateral -->
+    <nav class="sidebar">
+        <a href="#" class="sidebar-logo"><i class="fa-solid fa-leaf"></i> <span class="tech-font">NEXUS</span></a>
+        
+        <div class="nav-items-container">
+            <div class="nav-item active" data-target="hud-view"><i class="fa-solid fa-border-all"></i> <span>HUD Central</span></div>
+            <div class="nav-item" data-target="quests-view"><i class="fa-solid fa-scroll"></i> <span>Missões & XP</span> <div class="nav-badge">2</div></div>
+            <div class="nav-item" data-target="store-view"><i class="fa-solid fa-store"></i> <span>Loot Store</span></div>
+            <div class="nav-item" data-target="esports-view"><i class="fa-solid fa-gamepad"></i> <span>E-Sports</span></div>
+            <div class="nav-item" data-target="profile-view"><i class="fa-solid fa-user-astronaut"></i> <span>Meu Perfil</span></div>
+        </div>
+        
+        <div style="margin-top: auto; width: 100%; padding: 0 10px;">
+            <a href="login.html" class="nav-item" style="color: var(--damage-red);"><i class="fa-solid fa-right-from-bracket"></i> <span>Deslogar</span></a>
+        </div>
+    </nav>
+
+    <main class="main-hud">
+        
+        <!-- Header Fixo -->
+        <header class="top-bar">
+            <div class="player-info reveal-left">
+                <div class="avatar-container" onclick="document.querySelector('[data-target=\'profile-view\']').click()">
+                    <img src="https://images.unsplash.com/photo-1566492031773-4f4e44671857?auto=format&fit=crop&w=150&q=80" alt="Avatar" class="avatar" id="headerAvatar">
+                    <div class="level-badge">Nv. 42</div>
+                </div>
+                <div class="player-details">
+                    <h1 class="tech-font" id="headerGreeting">Bem-vindo, <span id="headerName">Alex_Hunter</span>.</h1>
+                    <div class="xp-bar-container">
+                        <span class="xp-text" style="color: var(--text-muted); text-shadow: none;">Platina III</span>
+                        <div class="xp-bar"><div class="xp-fill" id="headerXpBar" style="width: 45%;"></div></div>
+                        <span class="xp-text tech-font" id="headerXpText">4.500 XP</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="top-controls reveal-right">
+                <button class="control-btn" onclick="showToast('Recompensa Diária Coletada! +50 XP', 'fa-calendar-check', 'var(--sicredi-neon)')" title="Daily Login"><i class="fa-solid fa-calendar-day"></i></button>
+                <button class="control-btn" onclick="showToast('Sem alertas de segurança.', 'fa-bell', 'var(--text-muted)')"><i class="fa-solid fa-bell"></i></button>
+                <button class="control-btn theme-toggle" id="themeToggle"><i class="fa-solid fa-moon"></i></button>
+            </div>
+        </header>
+
+        <!-- ================= ABA 1: HUD CENTRAL ================= -->
+        <div class="view-section active" id="hud-view">
+            <div class="bento-grid">
+                
+                <!-- Status Core (HP/Mana) -->
+                <div class="bento-card span-8 reveal-up">
+                    <div class="card-header">
+                        <span class="card-title"><i class="fa-solid fa-heart-pulse"></i> Core Stats</span>
+                        <i class="fa-solid fa-eye" style="color: var(--text-muted); cursor: pointer;" onclick="toggleVisibility(this)"></i>
+                    </div>
+                    
+                    <div class="resource-group">
+                        <div class="resource">
+                            <div class="resource-label"><span>HP (Saldo Conta)</span> <span style="color: var(--sicredi-green);">85%</span></div>
+                            <div class="hp-text tech-font blur-toggle" id="mainBalance">R$ 4.250,80</div>
+                            <div class="resource-bar"><div class="hp-fill"></div></div>
+                        </div>
+                        <div class="resource">
+                            <div class="resource-label"><span>Mana (Limite Cartão)</span> <span style="color: var(--mana-blue);">40%</span></div>
+                            <div class="mana-text tech-font blur-toggle">R$ 1.800,00</div>
+                            <div class="resource-bar"><div class="mana-fill"></div></div>
+                        </div>
+                    </div>
+
+                    <div class="action-buttons">
+                        <button class="btn-action action-generic" data-msg="Área de transferência Pix aberta!"><i class="fa-brands fa-pix"></i> Realizar Pix</button>
+                        <button class="btn-action action-generic" data-msg="Leitor de código de barras ativado."><i class="fa-solid fa-qrcode"></i> Pagar Conta</button>
+                        <button class="btn-action action-shield"><i class="fa-solid fa-shield-halved"></i> Escudo Virtual</button>
+                    </div>
+                </div>
+
+                <!-- Loot Drop (Surpresa) -->
+                <div class="bento-card span-4 reveal-up" style="border-color: rgba(176, 38, 255, 0.4); box-shadow: inset 0 0 30px rgba(176,38,255,0.05);">
+                    <div class="card-header">
+                        <span class="card-title" style="color: var(--epic-purple);"><i class="fa-solid fa-box-open"></i> Drops Pendentes</span>
+                    </div>
+                    
+                    <div class="loot-container" id="unopenedLoot">
+                        <div class="loot-box" id="lootBoxClick" title="Clique para abrir!"></div>
+                        <div class="tech-font" style="color: var(--epic-purple); font-weight: 800;">Baú Épico Encontrado!</div>
+                        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 10px;">Drop gerado pela compra no Steam.</p>
+                    </div>
+
+                    <div class="loot-opened" id="openedLoot">
+                        <i class="fa-solid fa-gem" style="font-size: 3rem; color: var(--sicredi-neon); margin-bottom: 10px;"></i>
+                        <div class="tech-font" style="background: rgba(0,255,136,0.2); padding: 4px 12px; border-radius: 8px; font-size: 0.8rem; color: var(--sicredi-neon); font-weight: 800; border: 1px solid var(--sicredi-neon); margin-bottom: 10px;">CASHBACK LENDÁRIO</div>
+                        <div style="font-size: 2.8rem; color: var(--sicredi-neon); text-shadow: 0 0 20px var(--sicredi-neon); margin-bottom: 5px;" class="tech-font">+ R$ 45,50</div>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center;">Adicionado automaticamente ao seu HP.</p>
+                    </div>
+                </div>
+
+                <!-- Extrato Gamificado -->
+                <div class="bento-card span-12 reveal-up">
+                    <div class="card-header">
+                        <span class="card-title"><i class="fa-solid fa-clock-rotate-left"></i> Battle Log (Últimas Transações)</span>
+                        <span class="badge" style="background: var(--input-bg); color: var(--text-muted); padding: 5px 15px; border-radius: 8px;">Hoje</span>
+                    </div>
+                    
+                    <div class="battle-log">
+                        <div class="log-item">
+                            <div class="log-info">
+                                <div class="log-icon icon-damage"><img src="https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/ifood-logo-icon.png" style="width:25px; filter: grayscale(1);"></div>
+                                <div class="log-details">
+                                    <h4 class="tech-font">iFood Delivery</h4>
+                                    <span>Cartão de Crédito</span> <span style="color: var(--damage-red); background: rgba(255,51,102,0.1); border: 1px solid rgba(255,51,102,0.2);">Dano Crítico</span>
+                                </div>
+                            </div>
+                            <div class="log-value tech-font" style="color: var(--damage-red);">- R$ 125,90</div>
+                        </div>
+                        
+                        <div class="log-item">
+                            <div class="log-info">
+                                <div class="log-icon icon-heal"><i class="fa-brands fa-pix"></i></div>
+                                <div class="log-details">
+                                    <h4 class="tech-font">Missão: Pagamento Cliente</h4>
+                                    <span>Pix Recebido</span> <span style="color: var(--sicredi-green); background: rgba(0,211,123,0.1); border: 1px solid rgba(0,211,123,0.2);">Cura Máxima</span>
+                                </div>
+                            </div>
+                            <div class="log-value tech-font" style="color: var(--sicredi-neon); text-shadow: 0 0 10px rgba(0,255,136,0.3);">+ R$ 850,00</div>
+                        </div>
+
+                        <div class="log-item">
+                            <div class="log-info">
+                                <div class="log-icon" style="background: var(--input-bg); border: 1px solid var(--glass-border); color: var(--text-muted);"><i class="fa-brands fa-steam"></i></div>
+                                <div class="log-details">
+                                    <h4 class="tech-font">Steam Wallet</h4>
+                                    <span>Cartão Virtual</span>
+                                </div>
+                            </div>
+                            <div class="log-value tech-font" style="color: var(--text-muted);">- R$ 45,00</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= ABA 2: MISSÕES & QUESTS ================= -->
+        <div class="view-section" id="quests-view">
+            <div class="bento-card reveal-up">
+                <div class="card-header" style="margin-bottom: 0;">
+                    <div>
+                        <h2 class="tech-font" style="font-size: 2rem;"><i class="fa-solid fa-scroll" style="color: var(--gold-warning);"></i> Quest Log</h2>
+                        <p style="color: var(--text-muted);">Complete tarefas diárias do seu banco para farmar XP.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="quest-grid">
+                <!-- Quest Completa -->
+                <div class="quest-card reveal-up" style="border-color: rgba(0,211,123,0.3);">
+                    <div class="quest-info">
+                        <h3>Acesso Diário</h3>
+                        <p>Faça login no Nexus por 3 dias seguidos.</p>
+                        <div class="quest-progress"><div class="quest-fill" style="width: 100%; background: var(--sicredi-green); box-shadow: 0 0 10px var(--sicredi-green);"></div></div>
+                        <div class="quest-meta"><span style="color: var(--sicredi-green);">3/3 Dias</span> <span>+150 XP</span></div>
+                    </div>
+                    <button class="btn-claim ready" onclick="claimQuest(this, 150)">Resgatar</button>
+                </div>
+
+                <!-- Quest Completa -->
+                <div class="quest-card reveal-up" style="border-color: rgba(0,211,123,0.3);">
+                    <div class="quest-info">
+                        <h3>Mestre do Pix</h3>
+                        <p>Realize 5 transferências Pix na semana.</p>
+                        <div class="quest-progress"><div class="quest-fill" style="width: 100%; background: var(--sicredi-green); box-shadow: 0 0 10px var(--sicredi-green);"></div></div>
+                        <div class="quest-meta"><span style="color: var(--sicredi-green);">5/5 Transações</span> <span>+500 XP</span></div>
+                    </div>
+                    <button class="btn-claim ready" onclick="claimQuest(this, 500)">Resgatar</button>
+                </div>
+
+                <!-- Quest em Andamento -->
+                <div class="quest-card reveal-up">
+                    <div class="quest-info">
+                        <h3>Defensor da Conta</h3>
+                        <p>Ative um Cartão Virtual (Escudo Virtual).</p>
+                        <div class="quest-progress"><div class="quest-fill" style="width: 0%;"></div></div>
+                        <div class="quest-meta"><span>0/1 Ativação</span> <span>+300 XP</span></div>
+                    </div>
+                    <button class="btn-claim" disabled>Em Progresso</button>
+                </div>
+
+                <!-- Quest em Andamento -->
+                <div class="quest-card reveal-up">
+                    <div class="quest-info">
+                        <h3>Investidor Iniciante</h3>
+                        <p>Aplique R$ 100 na Poupança ou CDB.</p>
+                        <div class="quest-progress"><div class="quest-fill" style="width: 45%;"></div></div>
+                        <div class="quest-meta"><span>R$ 45 / R$ 100</span> <span>+1.000 XP</span></div>
+                    </div>
+                    <button class="btn-claim" disabled>Em Progresso</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= ABA 3: LOOT STORE ================= -->
+        <div class="view-section" id="store-view">
+            <div class="bento-card reveal-up">
+                <div class="card-header" style="margin-bottom: 0;">
+                    <div>
+                        <h2 class="tech-font" style="font-size: 2rem;">Loot Store</h2>
+                        <p style="color: var(--text-muted);">Troque seu XP acumulado por Gift Cards reais.</p>
+                    </div>
+                    <div style="text-align: right;">
+                        <span style="font-size: 0.9rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Seu XP Atual</span>
+                        <div class="tech-font" style="font-size: 2.5rem; color: var(--sicredi-neon); text-shadow: 0 0 15px rgba(0,255,136,0.3);" id="storeXpDisplay">4.500</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="store-grid">
+                
+                <!-- Riot/Valorant -->
+                <div class="item-card reveal-up">
+                    <img src="https://cdn-icons-png.flaticon.com/512/5968/5968830.png" class="item-img" style="filter: drop-shadow(0 10px 10px rgba(235, 0, 41, 0.4));">
+                    <h3 class="item-title">1530 Valorant Points</h3>
+                    <p class="item-desc">Resgate direto na sua conta Riot.</p>
+                    <div class="item-cost"><i class="fa-solid fa-star"></i> 4.500 XP</div>
+                    <button class="btn-redeem" data-cost="4500" data-name="1530 VP">Resgatar Item</button>
+                </div>
+
+                <!-- LoL -->
+                <div class="item-card reveal-up">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/2/2a/LoL_icon.svg/256px-LoL_icon.svg.png" class="item-img" style="filter: drop-shadow(0 10px 10px rgba(200, 155, 60, 0.4));">
+                    <h3 class="item-title">1380 Riot Points (LoL)</h3>
+                    <p class="item-desc">Gift card oficial de RP para League of Legends.</p>
+                    <div class="item-cost"><i class="fa-solid fa-star"></i> 4.000 XP</div>
+                    <button class="btn-redeem" data-cost="4000" data-name="1380 RP">Resgatar Item</button>
+                </div>
+
+                <!-- Steam -->
+                <div class="item-card reveal-up">
+                    <img src="https://cdn-icons-png.flaticon.com/512/825/825508.png" class="item-img" style="filter: drop-shadow(0 10px 10px rgba(23, 26, 33, 0.5));">
+                    <h3 class="item-title">Gift Card Steam R$ 50</h3>
+                    <p class="item-desc">Adiciona R$ 50 na sua carteira Steam.</p>
+                    <div class="item-cost"><i class="fa-solid fa-star"></i> 5.000 XP</div>
+                    <button class="btn-redeem" data-cost="5000" data-name="Steam R$ 50">Resgatar Item</button>
+                </div>
+
+                <!-- Xbox Game Pass -->
+                <div class="item-card reveal-up">
+                    <img src="https://cdn-icons-png.flaticon.com/512/588/588339.png" class="item-img" style="filter: drop-shadow(0 10px 10px rgba(16, 124, 16, 0.4));">
+                    <h3 class="item-title">Xbox Game Pass PC</h3>
+                    <p class="item-desc">1 Mês de acesso a centenas de jogos no PC.</p>
+                    <div class="item-cost"><i class="fa-solid fa-star"></i> 3.500 XP</div>
+                    <button class="btn-redeem" data-cost="3500" data-name="Xbox Game Pass 1 Mês">Resgatar Item</button>
+                </div>
+
+                <!-- PlayStation -->
+                <div class="item-card reveal-up">
+                    <img src="https://cdn-icons-png.flaticon.com/512/588/588303.png" class="item-img" style="filter: drop-shadow(0 10px 10px rgba(0, 67, 156, 0.4));">
+                    <h3 class="item-title">Gift Card PSN R$ 30</h3>
+                    <p class="item-desc">Adiciona fundos na sua carteira PlayStation.</p>
+                    <div class="item-cost"><i class="fa-solid fa-star"></i> 3.000 XP</div>
+                    <button class="btn-redeem" data-cost="3000" data-name="PSN R$ 30">Resgatar Item</button>
+                </div>
+
+                <!-- iFood -->
+                <div class="item-card reveal-up">
+                    <img src="https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/ifood-logo-icon.png" class="item-img" style="filter: drop-shadow(0 10px 10px rgba(234, 29, 44, 0.4));">
+                    <h3 class="item-title">Gift Card iFood R$ 20</h3>
+                    <p class="item-desc">Mate a fome durante a gameplay.</p>
+                    <div class="item-cost"><i class="fa-solid fa-star"></i> 2.000 XP</div>
+                    <button class="btn-redeem" data-cost="2000" data-name="iFood R$ 20">Resgatar Item</button>
+                </div>
+
+                <!-- Spotify -->
+                <div class="item-card reveal-up">
+                    <img src="https://cdn-icons-png.flaticon.com/512/174/174872.png" class="item-img" style="filter: drop-shadow(0 10px 10px rgba(30, 215, 96, 0.4));">
+                    <h3 class="item-title">Spotify Premium 1 Mês</h3>
+                    <p class="item-desc">Música sem anúncios para focar no jogo.</p>
+                    <div class="item-cost"><i class="fa-solid fa-star"></i> 2.500 XP</div>
+                    <button class="btn-redeem" data-cost="2500" data-name="Spotify 1 Mês">Resgatar Item</button>
+                </div>
+                
+                <!-- Netflix -->
+                <div class="item-card reveal-up">
+                    <img src="https://cdn-icons-png.flaticon.com/512/5968/5968382.png" class="item-img" style="filter: drop-shadow(0 10px 10px rgba(229, 9, 20, 0.4));">
+                    <h3 class="item-title">Gift Card Netflix R$ 50</h3>
+                    <p class="item-desc">Assista suas séries e animes favoritos.</p>
+                    <div class="item-cost"><i class="fa-solid fa-star"></i> 5.000 XP</div>
+                    <button class="btn-redeem" data-cost="5000" data-name="Netflix R$ 50">Resgatar Item</button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ================= ABA 4: E-SPORTS ================= -->
+        <div class="view-section" id="esports-view">
+            <div class="bento-card reveal-up" style="background: url('https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1200&q=80') center/cover; padding: 4rem 3rem;">
+                <div style="position: absolute; top:0; left:0; width:100%; height:100%; background: linear-gradient(90deg, rgba(7,7,10,0.95) 0%, rgba(7,7,10,0.6) 100%); z-index: 1;"></div>
+                <div style="position: relative; z-index: 2;">
+                    <div class="badge" style="display: inline-block; background: var(--epic-purple); color: #FFF; padding: 6px 15px; border-radius: 8px; font-weight: 800; margin-bottom: 1rem; font-family: 'Orbitron';">Inscrições Abertas</div>
+                    <h2 class="tech-font" style="font-size: 3rem; color: #FFF; margin-bottom: 1rem;">Nexus League Season 4</h2>
+                    <p style="color: #CCC; font-size: 1.1rem; max-width: 600px; margin-bottom: 2rem;">A maior liga amadora do Brasil exclusiva para clientes. Premiação total de R$ 50.000,00 + Periféricos Razer.</p>
+                </div>
+            </div>
+
+            <div class="store-grid">
+                <div class="item-card reveal-up" style="align-items: flex-start; text-align: left;">
+                    <div class="card-category" style="background: rgba(235,0,41,0.1); color: #EB0029; padding: 5px 10px; border-radius: 6px; font-weight: 800; font-size: 0.8rem; margin-bottom: 1rem;">FPS TÁTICO</div>
+                    <h3 class="item-title" style="font-size: 1.5rem;">Copa Valorant 5v5</h3>
+                    <p class="item-desc">Monte sua guilda. Início em 15 de Outubro. Vagas limitadas.</p>
+                    <button class="btn-join" data-tour="Valorant 5v5"><i class="fa-solid fa-crosshairs"></i> Inscrever Time</button>
+                </div>
+
+                <div class="item-card reveal-up" style="align-items: flex-start; text-align: left;">
+                    <div class="card-category" style="background: rgba(200,155,60,0.1); color: #C89B3C; padding: 5px 10px; border-radius: 6px; font-weight: 800; font-size: 0.8rem; margin-bottom: 1rem;">MOBA</div>
+                    <h3 class="item-title" style="font-size: 1.5rem;">League of Legends</h3>
+                    <p class="item-desc">Modo solo/duo. Sorteio de times baseado em elo. Início 20 de Out.</p>
+                    <button class="btn-join" data-tour="LoL Draft"><i class="fa-solid fa-dragon"></i> Entrar na Fila</button>
+                </div>
+
+                <div class="item-card reveal-up" style="align-items: flex-start; text-align: left;">
+                    <div class="card-category" style="background: rgba(247,147,30,0.1); color: #F7931E; padding: 5px 10px; border-radius: 6px; font-weight: 800; font-size: 0.8rem; margin-bottom: 1rem;">FPS SHOOTER</div>
+                    <h3 class="item-title" style="font-size: 1.5rem;">CS2 Major Nexus</h3>
+                    <p class="item-desc">Campeonato mata-mata. Mapa Mirage e Dust2. Premiação em skins.</p>
+                    <button class="btn-join" data-tour="CS2 Major"><i class="fa-solid fa-gun"></i> Inscrever Time</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= ABA 5: PERFIL ================= -->
+        <div class="view-section" id="profile-view">
+            <div class="bento-card profile-container reveal-up">
+                <div class="card-header">
+                    <h2 class="tech-font" style="font-size: 1.8rem;"><i class="fa-solid fa-user-astronaut"></i> Configurações do Player</h2>
+                </div>
+                
+                <div class="profile-header-edit">
+                    <input type="file" id="avatarUpload" style="display: none;" accept="image/*">
+                    <div class="avatar-edit-wrapper" onclick="document.getElementById('avatarUpload').click()">
+                        <img src="https://images.unsplash.com/photo-1566492031773-4f4e44671857?auto=format&fit=crop&w=150&q=80" id="profileAvatarImg" alt="Avatar">
+                        <div class="avatar-overlay"><i class="fa-solid fa-camera"></i></div>
+                    </div>
+                    <div class="level-badge" style="position: static; font-size: 1rem; padding: 6px 15px;">Nível 42</div>
+                </div>
+
+                <form id="profileForm">
+                    <div style="display: flex; gap: 1.5rem; flex-wrap: wrap;">
+                        <div class="form-group">
+                            <label>Player Tag (Nick)</label>
+                            <input type="text" id="editNick" value="Alex_Hunter" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Nome Real</label>
+                            <input type="text" id="editName" value="Alexandre Silva" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>E-mail de Contato</label>
+                        <input type="email" value="alex.hunter@nexus.com" disabled style="opacity: 0.5; cursor: not-allowed;">
+                    </div>
+
+                    <button type="submit" class="btn-redeem" style="background: var(--sicredi-green); color: #000; margin-top: 1rem;"><i class="fa-solid fa-floppy-disk"></i> Salvar Alterações</button>
+                </form>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // Variável Global de XP
+        let currentXP = 4500;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // Ativar painel principal
+            const activeViews = document.querySelectorAll('.view-section.active');
+            if (activeViews.length === 0) document.getElementById('hud-view')?.classList.add('active');
+
+            // --- SISTEMA DE TOAST MODERNO ---
+            window.showToast = function(message, icon = 'fa-circle-check', color = 'var(--sicredi-green)') {
+                const container = document.getElementById('toast-container');
+                if(!container) return;
+                const toast = document.createElement('div');
+                toast.className = 'toast-notification';
+                toast.style.borderColor = color;
+                toast.innerHTML = `<i class="fa-solid ${icon}" style="color: ${color}"></i> <span>${message}</span>`;
+                container.appendChild(toast);
+                setTimeout(() => { toast.classList.add('show'); }, 10);
+                setTimeout(() => {
+                    toast.classList.remove('show');
+                    setTimeout(() => { toast.remove(); }, 400);
+                }, 3500);
+            }
+
+            // --- UPDATE XP UI ---
+            window.updateXpUI = function() {
+                const xpDisplays = [document.getElementById('headerXpText'), document.getElementById('storeXpDisplay')];
+                const xpBarFill = document.getElementById('headerXpBar');
+                
+                if(xpDisplays[0]) xpDisplays[0].innerText = `${currentXP.toLocaleString('pt-BR')} XP`;
+                if(xpDisplays[1]) xpDisplays[1].innerText = currentXP.toLocaleString('pt-BR');
+                
+                // Simula preenchimento da barra baseado em um teto de 10.000 (Platina)
+                const newPercentage = Math.min((currentXP / 10000) * 100, 100);
+                if(xpBarFill) xpBarFill.style.width = `${newPercentage}%`;
+
+                // Habilitar/Desabilitar botões da loja dinamicamente
+                document.querySelectorAll('.btn-redeem[data-cost]').forEach(btn => {
+                    const cost = parseInt(btn.getAttribute('data-cost'));
+                    if(currentXP >= cost && btn.innerHTML !== '<i class="fa-solid fa-check"></i> Resgatado') {
+                        btn.disabled = false;
+                        btn.style.opacity = '1';
+                    } else if (btn.innerHTML !== '<i class="fa-solid fa-check"></i> Resgatado') {
+                        btn.disabled = true;
+                    }
+                });
+            }
+
+            // Inicia checando a loja
+            updateXpUI();
+
+            // --- NAVEGAÇÃO DE ABAS ---
+            const navItems = document.querySelectorAll('.nav-items-container .nav-item');
+            const views = document.querySelectorAll('.view-section');
+
+            navItems.forEach(item => {
+                item.addEventListener('click', () => {
+                    navItems.forEach(nav => nav.classList.remove('active'));
+                    item.classList.add('active');
+                    
+                    // Remove badge de notificação ao clicar em missões
+                    if(item.getAttribute('data-target') === 'quests-view') {
+                        const badge = item.querySelector('.nav-badge');
+                        if(badge) badge.style.display = 'none';
+                    }
+
+                    const targetId = item.getAttribute('data-target');
+                    views.forEach(view => view.classList.remove('active'));
+                    const targetView = document.getElementById(targetId);
+                    if (targetView) targetView.classList.add('active');
+                });
+            });
+
+            // --- QUESTS (Ganhar XP) ---
+            window.claimQuest = function(btn, xpAmount) {
+                if(btn.disabled) return;
+                
+                btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> ...';
+                btn.classList.remove('ready');
+                
+                setTimeout(() => {
+                    currentXP += xpAmount;
+                    updateXpUI();
+                    
+                    btn.innerHTML = '<i class="fa-solid fa-check-double"></i> Concluída';
+                    btn.disabled = true;
+                    btn.style.background = 'transparent';
+                    btn.style.color = 'var(--sicredi-green)';
+                    btn.style.borderColor = 'var(--sicredi-green)';
+                    btn.style.boxShadow = 'none';
+                    
+                    showToast(`+${xpAmount} XP Adicionados à sua conta!`, 'fa-star', 'var(--gold-warning)');
+                }, 800);
+            }
+
+            // --- LOJA (Gastar XP) ---
+            document.querySelectorAll('.btn-redeem[data-cost]').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const cost = parseInt(this.getAttribute('data-cost'));
+                    const itemName = this.getAttribute('data-name');
+                    
+                    if(currentXP >= cost) {
+                        this.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Processando';
+                        this.style.pointerEvents = 'none';
+                        
+                        setTimeout(() => {
+                            currentXP -= cost;
+                            updateXpUI();
+                            
+                            this.innerHTML = '<i class="fa-solid fa-check"></i> Resgatado';
+                            this.style.background = 'rgba(0,211,123,0.1)';
+                            this.style.color = 'var(--sicredi-green)';
+                            this.style.borderColor = 'transparent';
+                            
+                            showToast(`Código do ${itemName} enviado para o e-mail!`, 'fa-gift', 'var(--epic-purple)');
+                        }, 1200);
+                    }
+                });
+            });
+
+            // --- LOOT DROP INTERATIVO HUD ---
+            const lootBoxBtn = document.getElementById('lootBoxClick');
+            if(lootBoxBtn) {
+                lootBoxBtn.addEventListener('click', () => {
+                    lootBoxBtn.style.animation = 'none';
+                    let shake = setInterval(() => {
+                        const randomX = Math.random() * 8 - 4;
+                        const randomY = Math.random() * 8 - 4;
+                        lootBoxBtn.style.transform = `translate(${randomX}px, ${randomY}px) scale(1.1)`;
+                    }, 50);
+
+                    setTimeout(() => {
+                        clearInterval(shake);
+                        document.getElementById('unopenedLoot').style.display = 'none';
+                        document.getElementById('openedLoot').style.display = 'flex';
+                        
+                        const card = document.getElementById('unopenedLoot').parentElement;
+                        card.style.background = 'linear-gradient(135deg, var(--bg-cards) 0%, rgba(0,255,136,0.1) 100%)';
+                        card.style.borderColor = 'var(--sicredi-neon)';
+                        
+                        showToast('Cashback Adicionado ao Saldo!', 'fa-coins', 'var(--sicredi-neon)');
+                        document.getElementById('mainBalance').innerHTML = 'R$ 4.296,30';
+                    }, 800); 
+                });
+            }
+
+            // --- AÇÕES GENÉRICAS (Botões) ---
+            document.querySelectorAll('.action-generic').forEach(btn => {
+                btn.addEventListener('click', function() { showToast(this.getAttribute('data-msg'), 'fa-circle-info', 'var(--mana-blue)'); });
+            });
+
+            const shieldBtn = document.querySelector('.action-shield');
+            if(shieldBtn) {
+                shieldBtn.addEventListener('click', function() {
+                    this.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Gerando...';
+                    this.style.pointerEvents = 'none';
+                    setTimeout(() => {
+                        this.innerHTML = '<i class="fa-solid fa-shield-check"></i> Ativo: 24h';
+                        this.style.background = 'rgba(0,211,123,0.1)';
+                        this.style.borderColor = 'var(--sicredi-green)';
+                        showToast('Cartão Virtual Temporário Ativado!', 'fa-shield-halved');
+                        
+                        // Completa a quest automaticamente se clicar no escudo
+                        const shieldQuestBtn = document.querySelectorAll('.quest-card .btn-claim')[2]; // 3º botão
+                        if(shieldQuestBtn && shieldQuestBtn.disabled) {
+                            shieldQuestBtn.disabled = false;
+                            shieldQuestBtn.classList.add('ready');
+                            shieldQuestBtn.innerHTML = 'Resgatar';
+                            shieldQuestBtn.parentElement.querySelector('.quest-fill').style.width = '100%';
+                            shieldQuestBtn.parentElement.querySelector('.quest-fill').style.background = 'var(--sicredi-green)';
+                            shieldQuestBtn.parentElement.querySelector('.quest-meta').innerHTML = '<span style="color: var(--sicredi-green);">1/1 Ativação</span> <span>+300 XP</span>';
+                            showToast('Nova Missão Concluída!', 'fa-scroll', 'var(--gold-warning)');
+                            
+                            // Adiciona badge de volta
+                            const questNav = document.querySelector('[data-target="quests-view"]');
+                            if(!questNav.classList.contains('active')) {
+                                questNav.innerHTML += '<div class="nav-badge">1</div>';
+                            }
+                        }
+                    }, 1500);
+                });
+            }
+
+            // Esconder/Mostrar Saldo
+            window.toggleVisibility = function(icon) {
+                const blurs = document.querySelectorAll('.blur-toggle');
+                if(icon.classList.contains('fa-eye')) {
+                    icon.classList.replace('fa-eye', 'fa-eye-slash');
+                    blurs.forEach(el => { el.style.filter = 'blur(10px)'; el.style.opacity = '0.5'; });
+                } else {
+                    icon.classList.replace('fa-eye-slash', 'fa-eye');
+                    blurs.forEach(el => { el.style.filter = 'none'; el.style.opacity = '1'; });
+                }
+            }
+
+            // --- E-SPORTS ---
+            document.querySelectorAll('.btn-join').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const tourName = this.getAttribute('data-tour');
+                    this.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Registrando...';
+                    this.style.pointerEvents = 'none';
+                    setTimeout(() => {
+                        this.innerHTML = '<i class="fa-solid fa-check"></i> Inscrito';
+                        this.style.background = 'var(--epic-purple)';
+                        this.style.color = '#FFF';
+                        showToast(`Inscrição confirmada para ${tourName}!`, 'fa-gamepad', 'var(--epic-purple)');
+                    }, 1000);
+                });
+            });
+
+            // --- EDITAR PERFIL ---
+            const profileForm = document.getElementById('profileForm');
+            if(profileForm) {
+                profileForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    const btn = this.querySelector('button');
+                    const originalText = btn.innerHTML;
+                    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Salvando...';
+                    setTimeout(() => {
+                        document.getElementById('headerName').innerText = document.getElementById('editNick').value;
+                        btn.innerHTML = originalText;
+                        showToast('Perfil salvo com sucesso!', 'fa-floppy-disk');
+                    }, 800);
+                });
+            }
+
+            document.getElementById('avatarUpload')?.addEventListener('change', function() {
+                if (this.files && this.files[0]) {
+                    const url = URL.createObjectURL(this.files[0]);
+                    document.getElementById('profileAvatarImg').src = url;
+                    document.getElementById('headerAvatar').src = url;
+                    showToast('Foto atualizada!', 'fa-camera');
+                }
+            });
+
+            // --- TEMA CLARO/ESCURO ---
+            document.getElementById('themeToggle')?.addEventListener('click', function() {
+                const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+                this.querySelector('i').className = isDark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+                if(!isDark) document.documentElement.removeAttribute('data-theme');
+            });
+
+            // --- PARTÍCULAS CYBER-DUST ---
+            const canvas = document.getElementById('particles-canvas');
+            if(canvas) {
+                const ctx = canvas.getContext('2d');
+                let particlesArray = [];
+                function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; initParticles(); }
+                window.addEventListener('resize', resizeCanvas);
+
+                class Particle {
+                    constructor() {
+                        this.x = Math.random() * canvas.width; this.y = Math.random() * canvas.height;
+                        this.size = Math.random() * 2 + 0.5; this.speedY = (Math.random() * -0.5) - 0.1; 
+                        this.speedX = (Math.random() * 0.4) - 0.2; this.shape = Math.floor(Math.random() * 3);
+                        this.opacity = Math.random() * 0.5 + 0.1;
+                    }
+                    update() {
+                        this.x += this.speedX; this.y += this.speedY;
+                        if(this.y < 0) { this.y = canvas.height; this.x = Math.random() * canvas.width; }
+                    }
+                    draw() {
+                        let color = getComputedStyle(document.documentElement).getPropertyValue('--particle-color').trim() || `rgba(0, 211, 123, 0.3)`;
+                        if(color.includes('rgba')) color = color.replace(/[\d\.]+\)$/g, `${this.opacity})`);
+                        ctx.fillStyle = color; ctx.beginPath(); 
+                        if(this.shape === 0) { ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill(); } 
+                        else if (this.shape === 1) { ctx.rect(this.x, this.y, this.size * 1.5, this.size * 1.5); ctx.fill(); } 
+                        else {
+                            ctx.fillRect(this.x - this.size, this.y - this.size/4, this.size*2, this.size/2);
+                            ctx.fillRect(this.x - this.size/4, this.y - this.size, this.size/2, this.size*2);
+                        }
+                    }
+                }
+                function initParticles() { particlesArray = []; const count = window.innerWidth < 768 ? 25 : 50; for (let i = 0; i < count; i++) particlesArray.push(new Particle()); }
+                function animateParticles() { ctx.clearRect(0, 0, canvas.width, canvas.height); particlesArray.forEach(p => { p.update(); p.draw(); }); requestAnimationFrame(animateParticles); }
+                resizeCanvas(); animateParticles();
+            }
+        });
+    </script>
+</body>
+</html>
